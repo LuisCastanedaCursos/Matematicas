@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador de EDOs - Métodos Numéricos</title>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f4f7f6; --panel-bg: #ffffff; --text-color: #333333;
+            --border-color: #dddddd; --primary: #4361ee; 
+            --euler-color: #FF6B6B; --heun-color: #4ECDC4; --rk4-color: #FFD93D; --exact-color: #6C5B7B;
+            --slope-color: #3498db; --slope-alpha: 0.6;
+            --formula-bg: #f8f9fa;
+        }
+        [data-theme="dark"] {
+            --bg-color: #121212; --panel-bg: #1e1e1e; --text-color: #f1f1f1; --border-color: #333333;
+            --euler-color: #FF8A8A; --heun-color: #6EE7E0; --rk4-color: #FFE55C;
+            --slope-color: #5dade2; --slope-alpha: 0.7;
+            --formula-bg: #2d2d2d;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background-color: var(--bg-color); color: var(--text-color); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        header { padding: 15px 20px; background-color: var(--panel-bg); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+        
+        .container { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 30%; min-width: 320px; background-color: var(--panel-bg); padding: 20px; overflow-y: auto; border-right: 1px solid var(--border-color); }
+        .main-content { width: 70%; padding: 20px; display: flex; flex-direction: column; overflow-y: auto; }
+        
+        .control-group { margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); }
+        label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 0.85rem; }
+        
+        input[type="text"], input[type="number"], select { width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-color); color: var(--text-color); box-sizing: border-box; }
+        
+        .btn { padding: 10px; background: var(--primary); color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; }
+        .btn-help { background: #ff9f1c; width: 30px; height: 30px; border-radius: 50%; margin-left: 10px; cursor: pointer; border: none; color: white; font-weight: bold; }
+        .btn-info { background: #3498db; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; margin-left: 5px; }
+
+        /* Estilos del Modal (Pop-up) */
+        .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+        .modal-content { background: var(--panel-bg); margin: 5% auto; padding: 25px; border-radius: 12px; width: 80%; max-width: 700px; max-height: 80vh; overflow-y: auto; box-shadow: 0 5px 15px rgba(0,0,0,0.3); position: relative; }
+        .close-modal { position: absolute; right: 20px; top: 15px; font-size: 24px; cursor: pointer; }
+        
+        .guide-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .guide-table td, .guide-table th { padding: 8px; border: 1px solid var(--border-color); font-size: 0.85rem; }
+        .guide-table th { background: var(--bg-color); }
+        .code-inline { background: #e0e0e0; padding: 2px 5px; border-radius: 3px; font-family: monospace; color: #d63384; }
+
+        #plot { height: 400px; background: var(--panel-bg); border-radius: 8px; }
+        
+        /* Panel de métodos */
+        .methods-panel {
+            background: var(--panel-bg);
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .methods-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            margin-bottom: 12px;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .methods-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        
+        .method-card {
+            background: var(--formula-bg);
+            border-radius: 8px;
+            padding: 12px;
+            border-left: 4px solid;
+            transition: transform 0.2s;
+        }
+        
+        .method-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .method-card.euler { border-left-color: #FF6B6B; }
+        .method-card.heun { border-left-color: #4ECDC4; }
+        .method-card.rk4 { border-left-color: #FFD93D; }
+        
+        .method-name {
+            font-weight: bold;
+            font-size: 1rem;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .method-formula {
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            background: rgba(0,0,0,0.05);
+            padding: 6px;
+            border-radius: 4px;
+            margin: 8px 0;
+            text-align: center;
+        }
+        
+        .method-desc {
+            font-size: 0.8rem;
+            color: var(--text-color);
+            opacity: 0.9;
+            line-height: 1.4;
+        }
+        
+        .method-error {
+            font-size: 0.8rem;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--border-color);
+        }
+        
+        .info-cards { 
+            display: flex; 
+            gap: 10px; 
+            margin-top: 10px; 
+        }
+        .card { 
+            flex: 1; 
+            padding: 10px; 
+            border-radius: 8px; 
+            border-left: 5px solid var(--primary); 
+            background: var(--panel-bg); 
+            font-size: 0.9rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        /* Indicadores de color en los checkboxes */
+        .color-indicator { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; }
+        .euler-color { background-color: #FF6B6B; }
+        .heun-color { background-color: #4ECDC4; }
+        .rk4-color { background-color: #FFD93D; }
+        .slope-color { background-color: #3498db; }
+
+        /* Tooltip para información */
+        .tooltip {
+            position: relative;
+            display: inline-block;
+            border-bottom: 1px dotted #3498db;
+            cursor: help;
+        }
+        
+        .math {
+            font-style: italic;
+            font-family: 'Times New Roman', serif;
+        }
+    </style>
+</head>
+<body data-theme="light">
+
+    <header>
+        <h1>EDO Vis <button class="btn-help" onclick="toggleModal('guide')">?</button></h1>
+        <button id="themeToggle" class="btn" style="width: auto; margin:0; background: #6c757d;">Modo Oscuro</button>
+    </header>
+
+    <div class="container">
+        <div class="sidebar">
+            <div class="control-group">
+                <label>Ecuación: dy/dx = f(x,y)</label>
+                <input type="text" id="eqInput" value="x + y">
+                <select id="eqPreset" style="margin-top:5px;">
+                    <option value="x + y">Preestablecidos...</option>
+                    <option value="x + y">x + y</option>
+                    <option value="-2 * x * y">-2 * x * y</option>
+                    <option value="y - x^2 + 1">y - x^2 + 1</option>
+                    <option value="sin(x)">sin(x)</option>
+                    <option value="cos(x) * y">cos(x) * y</option>
+                    <option value="exp(-x) * y">exp(-x) * y</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>X₀ inicial: <input type="number" id="x0" value="0" step="0.1"></label>
+                <label>Y₀ inicial: <input type="number" id="y0" value="1" step="0.1"></label>
+                <label>Paso (h): <input type="range" id="h" min="0.01" max="1" step="0.01" value="0.1"><span id="hVal">0.1</span></label>
+                <label>X final: <input type="number" id="xMax" value="4" step="0.5"></label>
+            </div>
+            <div class="control-group">
+                <label><input type="checkbox" id="showEuler" checked> <span class="color-indicator euler-color"></span>Euler (Rojo Coral)</label>
+                <label><input type="checkbox" id="showHeun" checked> <span class="color-indicator heun-color"></span>Heun (Turquesa)</label>
+                <label><input type="checkbox" id="showRk4" checked> <span class="color-indicator rk4-color"></span>RK4 (Amarillo)</label>
+                <label><input type="checkbox" id="showSlope" checked> <span class="color-indicator slope-color"></span>Campo Direccional (Azul)</label>
+            </div>
+            <div class="control-group">
+                <label>
+                    Densidad campo direccional: 
+                    <input type="range" id="slopeDensity" min="8" max="25" step="1" value="15">
+                    <span id="densityVal">15</span>
+                </label>
+                <label style="margin-top: 5px;">
+                    Longitud de flechas:
+                    <input type="range" id="arrowLength" min="0.2" max="1.0" step="0.1" value="0.6">
+                    <span id="lengthVal">0.6</span>
+                </label>
+            </div>
+            <button id="updateBtn" class="btn">Calcular y Graficar</button>
+            <button class="btn" style="background: #3498db; margin-top: 5px;" onclick="toggleModal('methods')">Ver Fórmulas de los Métodos</button>
+        </div>
+
+        <div class="main-content">
+            <div id="plot"></div>
+            
+            <!-- Panel de métodos con fórmulas y definiciones -->
+            <div class="methods-panel">
+                <div class="methods-title">
+                    <span>📐 Métodos Numéricos para EDOs</span>
+                    <span class="btn-info" onclick="toggleModal('methods')">i</span>
+                </div>
+                <div class="methods-grid">
+                    <!-- Método de Euler -->
+                    <div class="method-card euler">
+                        <div class="method-name">
+                            <span>Euler</span>
+                            <span class="color-indicator euler-color"></span>
+                        </div>
+                        <div class="method-formula">
+                            y<sub>n+1</sub> = y<sub>n</sub> + h · f(x<sub>n</sub>, y<sub>n</sub>)
+                        </div>
+                        <div class="method-desc">
+                            Método de primer orden. Usa la pendiente al inicio del intervalo para aproximar el siguiente punto.
+                        </div>
+                        <div class="method-error">
+                            Error actual: <span id="formulaEuler">-</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Método de Heun -->
+                    <div class="method-card heun">
+                        <div class="method-name">
+                            <span>Heun</span>
+                            <span class="color-indicator heun-color"></span>
+                        </div>
+                        <div class="method-formula">
+                            y<sub>n+1</sub> = y<sub>n</sub> + (h/2)(k₁ + k₂)<br>
+                            <small>k₁ = f(x<sub>n</sub>, y<sub>n</sub>)<br>k₂ = f(x<sub>n</sub>+h, y<sub>n</sub>+h·k₁)</small>
+                        </div>
+                        <div class="method-desc">
+                            Método de segundo orden (predictor-corrector). Promedia pendientes al inicio y final.
+                        </div>
+                        <div class="method-error">
+                            Error actual: <span id="formulaHeun">-</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Método RK4 -->
+                    <div class="method-card rk4">
+                        <div class="method-name">
+                            <span>Runge-Kutta 4</span>
+                            <span class="color-indicator rk4-color"></span>
+                        </div>
+                        <div class="method-formula">
+                            y<sub>n+1</sub> = y<sub>n</sub> + (h/6)(k₁ + 2k₂ + 2k₃ + k₄)
+                        </div>
+                        <div class="method-desc">
+                            Método de cuarto orden. Promedia 4 pendientes para alta precisión.
+                        </div>
+                        <div class="method-error">
+                            Error actual: <span id="formulaRk4">0.000000</span> (referencia)
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Panel de campo direccional -->
+            <div class="explanation-panel" id="explanationPanel">
+                <div class="explanation-title">
+                    <span>📊 Campo Direccional</span>
+                    <span class="btn-info" onclick="toggleModal('slope')">i</span>
+                </div>
+                <div class="explanation-content" id="explanationContent">
+                    <p>Las flechas azules muestran la pendiente <strong>dy/dx = f(x,y)</strong> en cada punto. 
+                    Las soluciones deben ser tangentes a estas flechas.</p>
+                </div>
+            </div>
+            
+            <div class="info-cards">
+                <div class="card" style="border-left-color: #FF6B6B;">
+                    <strong>Error Euler:</strong><br>
+                    <span id="errEuler" style="font-size: 1.2rem;">-</span>
+                </div>
+                <div class="card" style="border-left-color: #4ECDC4;">
+                    <strong>Error Heun:</strong><br>
+                    <span id="errHeun" style="font-size: 1.2rem;">-</span>
+                </div>
+                <div class="card" style="border-left-color: #FFD93D;">
+                    <strong>Error RK4:</strong><br>
+                    <span id="errRk4" style="font-size: 1.2rem;">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Guía de Escritura -->
+    <div id="guideModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="toggleModal('guide')">&times;</span>
+            <h2>📝 Guía de Escritura de Ecuaciones</h2>
+            <p>Para evitar errores de sintaxis, sigue estas reglas:</p>
+            <table class="guide-table">
+                <tr><th>Operación</th><th>Sintaxis</th><th>Ejemplo</th></tr>
+                <tr><td>Multiplicación</td><td>Usar <span class="code-inline">*</span> siempre</td><td><span class="code-inline">5 * x * y</span></td></tr>
+                <tr><td>Potencia</td><td>Usar <span class="code-inline">^</span></td><td><span class="code-inline">x^2</span></td></tr>
+                <tr><td>Exponencial</td><td>Usar <span class="code-inline">exp()</span></td><td><span class="code-inline">exp(x)</span></td></tr>
+                <tr><td>Trigonometría</td><td>En inglés</td><td><span class="code-inline">sin(x), cos(y)</span></td></tr>
+                <tr><td>Raíz Cuadrada</td><td>Usar <span class="code-inline">sqrt()</span></td><td><span class="code-inline">sqrt(x + y)</span></td></tr>
+                <tr><td>Logaritmo</td><td>Usar <span class="code-inline">log()</span></td><td><span class="code-inline">log(x)</span></td></tr>
+            </table>
+            <p style="color: #d63384; font-size: 0.8rem; margin-top: 10px;">
+                ⚠️ <strong>Nota:</strong> El programa corrige automáticamente los guiones largos (–) por guiones normales (-).
+            </p>
+            <button class="btn" onclick="toggleModal('guide')">Cerrar</button>
+        </div>
+    </div>
+
+    <!-- Modal Explicación de Métodos -->
+    <div id="methodsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="toggleModal('methods')">&times;</span>
+            <h2>📐 Métodos Numéricos para EDOs</h2>
+            
+            <div style="margin: 20px 0;">
+                <h3 style="color: #FF6B6B;">📌 Método de Euler</h3>
+                <p><strong>Definición:</strong> El método de Euler es el método numérico más simple para resolver EDOs. Aproxima la solución usando la recta tangente en cada punto.</p>
+                <p><strong>Fórmula:</strong> y<sub>n+1</sub> = y<sub>n</sub> + h · f(x<sub>n</sub>, y<sub>n</sub>)</p>
+                <p><strong>Error:</strong> Orden O(h) - Error proporcional al paso h.</p>
+            </div>
+            
+            <div style="margin: 20px 0;">
+                <h3 style="color: #4ECDC4;">📌 Método de Heun</h3>
+                <p><strong>Definición:</strong> También llamado método de Euler mejorado o predictor-corrector. Usa un promedio de pendientes para mejorar la precisión.</p>
+                <p><strong>Fórmula:</strong> 
+                    <br>k₁ = f(x<sub>n</sub>, y<sub>n</sub>)
+                    <br>k₂ = f(x<sub>n</sub>+h, y<sub>n</sub>+h·k₁)
+                    <br>y<sub>n+1</sub> = y<sub>n</sub> + (h/2)(k₁ + k₂)
+                </p>
+                <p><strong>Error:</strong> Orden O(h²) - Error proporcional a h².</p>
+            </div>
+            
+            <div style="margin: 20px 0;">
+                <h3 style="color: #FFD93D;">📌 Método RK4</h3>
+                <p><strong>Definición:</strong> Runge-Kutta de orden 4 es uno de los métodos más utilizados por su balance entre precisión y costo computacional.</p>
+                <p><strong>Fórmula:</strong>
+                    <br>k₁ = f(x<sub>n</sub>, y<sub>n</sub>)
+                    <br>k₂ = f(x<sub>n</sub>+h/2, y<sub>n</sub>+(h/2)k₁)
+                    <br>k₃ = f(x<sub>n</sub>+h/2, y<sub>n</sub>+(h/2)k₂)
+                    <br>k₄ = f(x<sub>n</sub>+h, y<sub>n</sub>+h·k₃)
+                    <br>y<sub>n+1</sub> = y<sub>n</sub> + (h/6)(k₁ + 2k₂ + 2k₃ + k₄)
+                </p>
+                <p><strong>Error:</strong> Orden O(h⁴) - Error proporcional a h⁴.</p>
+            </div>
+            
+            <button class="btn" onclick="toggleModal('methods')">Cerrar</button>
+        </div>
+    </div>
+
+    <!-- Modal Campo Direccional -->
+    <div id="slopeModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="toggleModal('slope')">&times;</span>
+            <h2>📊 Campo Direccional</h2>
+            <p>El <strong>campo direccional</strong> (o campo de pendientes) es una representación gráfica de una ecuación diferencial de primer orden:</p>
+            <p style="text-align: center; font-size: 1.3rem; margin: 20px 0; background: var(--formula-bg); padding: 10px; border-radius: 8px;">dy/dx = f(x,y)</p>
+            
+            <div style="margin: 20px 0;">
+                <h3>Características:</h3>
+                <ul style="line-height: 1.8;">
+                    <li><strong>Cada flecha</strong> representa la pendiente de la solución en ese punto.</li>
+                    <li>La <strong>dirección</strong> de la flecha indica hacia dónde debe ir la solución.</li>
+                    <li>La <strong>longitud</strong> de las flechas es constante para mejor visualización.</li>
+                    <li>Las soluciones de la EDO deben ser <strong>tangentes</strong> a estas flechas.</li>
+                    <li>Ayuda a visualizar el <strong>comportamiento cualitativo</strong> sin resolver la ecuación.</li>
+                </ul>
+            </div>
+            
+            <div style="margin: 20px 0;">
+                <h3>Interpretación:</h3>
+                <p>Si imaginas una partícula moviéndose en el plano, en cada punto (x,y) el campo direccional le dice en qué dirección moverse. Las curvas solución son los caminos que sigue la partícula siguiendo estas indicaciones.</p>
+            </div>
+            
+            <button class="btn" onclick="toggleModal('slope')">Cerrar</button>
+        </div>
+    </div>
+
+    <script>
+        function toggleModal(type) {
+            const modals = {
+                'guide': 'guideModal',
+                'methods': 'methodsModal',
+                'slope': 'slopeModal'
+            };
+            const modal = document.getElementById(modals[type]);
+            modal.style.display = modal.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function cleanExpression(expr) {
+            return expr.replace(/[\u2013\u2014]/g, "-");
+        }
+
+        function solveEuler(f, x0, y0, h, xMax) {
+            let res = {x: [x0], y: [y0]};
+            let cx = x0, cy = y0;
+            while(cx < xMax - 1e-9) {
+                cy += h * f.evaluate({x: cx, y: cy});
+                cx += h;
+                res.x.push(cx); res.y.push(cy);
+            }
+            return res;
+        }
+
+        function solveHeun(f, x0, y0, h, xMax) {
+            let res = {x: [x0], y: [y0]};
+            let cx = x0, cy = y0;
+            while(cx < xMax - 1e-9) {
+                let k1 = f.evaluate({x: cx, y: cy});
+                let yp = cy + h * k1;
+                let k2 = f.evaluate({x: cx + h, y: yp});
+                cy += (h/2) * (k1 + k2);
+                cx += h;
+                res.x.push(cx); res.y.push(cy);
+            }
+            return res;
+        }
+
+        function solveRK4(f, x0, y0, h, xMax) {
+            let res = {x: [x0], y: [y0]};
+            let cx = x0, cy = y0;
+            while(cx < xMax - 1e-9) {
+                let k1 = f.evaluate({x: cx, y: cy});
+                let k2 = f.evaluate({x: cx + h/2, y: cy + (h/2)*k1});
+                let k3 = f.evaluate({x: cx + h/2, y: cy + (h/2)*k2});
+                let k4 = f.evaluate({x: cx + h, y: cy + h*k3});
+                cy += (h/6) * (k1 + 2*k2 + 2*k3 + k4);
+                cx += h;
+                res.x.push(cx); res.y.push(cy);
+            }
+            return res;
+        }
+
+        function generateSlopeField(f, x0, xMax, y0, h) {
+            let yMin = y0 - 3;
+            let yMax = y0 + 3;
+            
+            try {
+                let tempX = x0;
+                let tempY = y0;
+                let maxY = y0;
+                let minY = y0;
+                
+                while(tempX < xMax) {
+                    tempY += h * f.evaluate({x: tempX, y: tempY});
+                    tempX += h;
+                    maxY = Math.max(maxY, tempY);
+                    minY = Math.min(minY, tempY);
+                }
+                
+                yMin = Math.min(y0 - 2, minY - 1.5);
+                yMax = Math.max(y0 + 2, maxY + 1.5);
+            } catch(e) {
+                console.log("Usando rango por defecto");
+            }
+            
+            const density = parseInt(document.getElementById('slopeDensity').value);
+            const arrowScale = parseFloat(document.getElementById('arrowLength').value);
+            
+            const xPoints = [];
+            const yPoints = [];
+            
+            const xStep = (xMax - x0) / density;
+            const yStep = (yMax - yMin) / density;
+            
+            for(let i = 0; i <= density; i++) {
+                xPoints.push(x0 + i * xStep);
+            }
+            for(let i = 0; i <= density; i++) {
+                yPoints.push(yMin + i * yStep);
+            }
+            
+            const slopeVectors = [];
+            const vectorScale = xStep * arrowScale;
+            
+            const allX = [];
+            const allY = [];
+            
+            for(let x of xPoints) {
+                for(let y of yPoints) {
+                    try {
+                        const slope = f.evaluate({x: x, y: y});
+                        
+                        if (isNaN(slope) || !isFinite(slope)) continue;
+                        
+                        const angle = Math.atan(slope);
+                        const dx = vectorScale * Math.cos(angle);
+                        const dy = vectorScale * Math.sin(angle);
+                        
+                        allX.push(x - dx/2, x + dx/2, null);
+                        allY.push(y - dy/2, y + dy/2, null);
+                        
+                        const arrowHeadSize = vectorScale * 0.3;
+                        const arrowAngle = angle + Math.PI/6;
+                        const arrowAngle2 = angle - Math.PI/6;
+                        
+                        allX.push(x + dx/2, 
+                                 x + dx/2 - arrowHeadSize * Math.cos(arrowAngle),
+                                 null);
+                        allY.push(y + dy/2,
+                                 y + dy/2 - arrowHeadSize * Math.sin(arrowAngle),
+                                 null);
+                        
+                        allX.push(x + dx/2,
+                                 x + dx/2 - arrowHeadSize * Math.cos(arrowAngle2),
+                                 null);
+                        allY.push(y + dy/2,
+                                 y + dy/2 - arrowHeadSize * Math.sin(arrowAngle2),
+                                 null);
+                        
+                    } catch(e) {
+                        continue;
+                    }
+                }
+            }
+            
+            if (allX.length > 0) {
+                slopeVectors.push({
+                    x: allX,
+                    y: allY,
+                    mode: 'lines',
+                    type: 'scatter',
+                    line: {
+                        color: '#3498db',
+                        width: 1.5
+                    },
+                    name: 'Campo Direccional',
+                    showlegend: true,
+                    hoverinfo: 'none'
+                });
+            }
+            
+            return slopeVectors;
+        }
+
+        function calculateError(f, x0, y0, h, xMax, method) {
+            let solution;
+            switch(method) {
+                case 'euler':
+                    solution = solveEuler(f, x0, y0, h, xMax);
+                    break;
+                case 'heun':
+                    solution = solveHeun(f, x0, y0, h, xMax);
+                    break;
+                case 'rk4':
+                    solution = solveRK4(f, x0, y0, h, xMax);
+                    break;
+                default:
+                    return 0;
+            }
+            
+            if(method === 'rk4') return 0;
+            
+            let rk4Solution = solveRK4(f, x0, y0, h/10, xMax);
+            let maxError = 0;
+            
+            for(let i = 0; i < solution.x.length; i++) {
+                let closestY = rk4Solution.y[0];
+                let minDist = Math.abs(rk4Solution.x[0] - solution.x[i]);
+                
+                for(let j = 1; j < rk4Solution.x.length; j++) {
+                    let dist = Math.abs(rk4Solution.x[j] - solution.x[i]);
+                    if(dist < minDist) {
+                        minDist = dist;
+                        closestY = rk4Solution.y[j];
+                    }
+                }
+                
+                let error = Math.abs(solution.y[i] - closestY);
+                if(!isNaN(error) && isFinite(error)) {
+                    maxError = Math.max(maxError, error);
+                }
+            }
+            
+            return maxError;
+        }
+
+        function update() {
+            const eqRaw = document.getElementById('eqInput').value;
+            const eq = cleanExpression(eqRaw);
+            const x0 = parseFloat(document.getElementById('x0').value);
+            const y0 = parseFloat(document.getElementById('y0').value);
+            const h = parseFloat(document.getElementById('h').value);
+            const xMax = parseFloat(document.getElementById('xMax').value);
+            
+            document.getElementById('hVal').innerText = h.toFixed(2);
+            document.getElementById('densityVal').innerText = document.getElementById('slopeDensity').value;
+            document.getElementById('lengthVal').innerText = document.getElementById('arrowLength').value;
+
+            let f;
+            try { 
+                f = math.compile(eq); 
+                f.evaluate({x:x0, y:y0}); 
+            } 
+            catch(e) { 
+                alert("Error matemático: " + e.message); 
+                return; 
+            }
+
+            let traces = [];
+            
+            if(document.getElementById('showSlope').checked) {
+                const slopeTraces = generateSlopeField(f, x0, xMax, y0, h);
+                traces = traces.concat(slopeTraces);
+            }
+            
+            let eulerError = 0, heunError = 0;
+            
+            if(document.getElementById('showEuler').checked) {
+                let d = solveEuler(f, x0, y0, h, xMax);
+                traces.push({
+                    x: d.x, 
+                    y: d.y, 
+                    name: 'Euler', 
+                    line: {color: '#FF6B6B', width: 3}
+                });
+                
+                eulerError = calculateError(f, x0, y0, h, xMax, 'euler');
+                document.getElementById('errEuler').innerText = eulerError.toFixed(6);
+                document.getElementById('formulaEuler').innerText = eulerError.toFixed(6);
+            } else {
+                document.getElementById('errEuler').innerText = '-';
+                document.getElementById('formulaEuler').innerText = '-';
+            }
+            
+            if(document.getElementById('showHeun').checked) {
+                let d = solveHeun(f, x0, y0, h, xMax);
+                traces.push({
+                    x: d.x, 
+                    y: d.y, 
+                    name: 'Heun', 
+                    line: {color: '#4ECDC4', width: 3}
+                });
+                
+                heunError = calculateError(f, x0, y0, h, xMax, 'heun');
+                document.getElementById('errHeun').innerText = heunError.toFixed(6);
+                document.getElementById('formulaHeun').innerText = heunError.toFixed(6);
+            } else {
+                document.getElementById('errHeun').innerText = '-';
+                document.getElementById('formulaHeun').innerText = '-';
+            }
+            
+            if(document.getElementById('showRk4').checked) {
+                let d = solveRK4(f, x0, y0, h, xMax);
+                traces.push({
+                    x: d.x, 
+                    y: d.y, 
+                    name: 'RK4', 
+                    line: {color: '#FFD93D', width: 3}
+                });
+                
+                document.getElementById('errRk4').innerText = '0.000000';
+                document.getElementById('formulaRk4').innerText = '0.000000';
+            } else {
+                document.getElementById('errRk4').innerText = '-';
+                document.getElementById('formulaRk4').innerText = '-';
+            }
+
+            const layout = {
+                margin: {t: 30, l: 50, r: 30, b: 50},
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                font: {
+                    color: document.body.getAttribute('data-theme') === 'dark' ? '#fff' : '#333'
+                },
+                legend: {
+                    bgcolor: 'rgba(255,255,255,0.1)',
+                    bordercolor: 'rgba(255,255,255,0.2)'
+                },
+                xaxis: {
+                    title: 'x',
+                    gridcolor: 'rgba(128,128,128,0.2)',
+                    range: [x0, xMax]
+                },
+                yaxis: {
+                    title: 'y',
+                    gridcolor: 'rgba(128,128,128,0.2)'
+                },
+                showlegend: true
+            };
+
+            Plotly.newPlot('plot', traces, layout, {responsive: true});
+        }
+
+        // Event listeners
+        document.getElementById('updateBtn').onclick = update;
+        
+        document.getElementById('eqPreset').onchange = (e) => {
+            document.getElementById('eqInput').value = e.target.value;
+            update();
+        };
+        
+        document.getElementById('themeToggle').onclick = () => {
+            const currentTheme = document.body.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            document.body.setAttribute('data-theme', newTheme);
+            document.getElementById('themeToggle').textContent = 
+                newTheme === 'dark' ? 'Modo Claro' : 'Modo Oscuro';
+            update();
+        };
+
+        document.getElementById('h').oninput = (e) => {
+            document.getElementById('hVal').innerText = parseFloat(e.target.value).toFixed(2);
+        };
+        
+        document.getElementById('slopeDensity').oninput = (e) => {
+            document.getElementById('densityVal').innerText = e.target.value;
+        };
+        
+        document.getElementById('arrowLength').oninput = (e) => {
+            document.getElementById('lengthVal').innerText = e.target.value;
+        };
+
+        // Inicialización
+        update();
+    </script>
+</body>
+</html>
